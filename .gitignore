@@ -1,0 +1,7 @@
+data/
+bin/
+*.exe
+*.zip
+__pycache__/
+*.aux
+*.log
