@@ -1,0 +1,21 @@
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{rlrrrrr}
+\hline
+$n$ & Algorithm & Solved & Timeout & Memout & Mean time (ms) & Mean memory (KB) \\
+\hline
+10 & Recursive DFS & 1000/1000 & 0 & 0 & 0.00493 & 0.625 \\
+10 & Iterative DFS & 1000/1000 & 0 & 0 & 0.0296 & 0.375 \\
+10 & BFS & 1000/1000 & 0 & 0 & 0.033 & 47.8 \\
+20 & Recursive DFS & 1000/1000 & 0 & 0 & 5.63 & 1.25 \\
+20 & Iterative DFS & 1000/1000 & 0 & 0 & 38.5 & 0.688 \\
+20 & BFS & 1000/1000 & 0 & 0 & 71.6 & 46\,252 \\
+30 & Recursive DFS & 10/10 & 0 & 0 & 3\,196 & 1.88 \\
+30 & Iterative DFS & 4/10 & 6 & 0 & 7\,948 & 1 \\
+30 & BFS & 2/10 & 0 & 8 & 0.678 & 544 \\
+\hline
+\end{tabular}
+\caption{Exhaustive search: results per instance size $n$ (time and memory are averaged over the solved instances only).}
+\label{tab:exh-summary}
+\end{table}
