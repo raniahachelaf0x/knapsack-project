@@ -15,7 +15,9 @@ Outputs (tables/ and figures/):
     figures/dp_ratio_vs_n        Top-Down time / Bottom-Up time
     figures/dp_time_by_family    time per family (one size)
     figures/dp_capacity_effect   time and memory versus n*W, and time versus W for one size
-    figures/exh_vs_dp_time       exhaustive search vs DP on the instances ALL algorithms solved
+    figures/exh_vs_dp_time       exhaustive search vs DP on the same instances (see below)
+    tables/dp_family.csv/.tex    per family at one size: capacity, times, memory, share of cells reached by Top-Down
+    tables/dp_cost.csv/.tex      cost per DP cell (Bottom-Up) and per reached state (Top-Down), per size
 
 Rules (same as the exhaustive analysis): the time of an algorithm is the mean over the
 repetitions of each instance, then the mean over the SOLVED instances (status ok).
@@ -228,12 +230,17 @@ if len(rt):
     write_tex(
         os.path.join(TAB, "dp_ratio.tex"),
         ["$n$", "Common instances", "Mean Bottom-Up (ms)", "Mean Top-Down (ms)", "Median ratio TD/BU", "Bottom-Up faster (\\%)"],
-        [[int(r.n), int(r.common), fmt(r.mean_bu), fmt(r.mean_td), fmt(r.median_ratio), f"{r.pct_bu_faster:.1f}"] for r in rt.itertuples()],
-        "Top-Down versus Bottom-Up on the instances solved by both (ratio = Top-Down time / Bottom-Up time).",
+        [[f"{int(r.n)}" + ("*" if r.common < 10 else ""), int(r.common), fmt(r.mean_bu), fmt(r.mean_td), fmt(r.median_ratio), f"{r.pct_bu_faster:.1f}"] for r in rt.itertuples()],
+        "Top-Down versus Bottom-Up on the instances solved by both (ratio = Top-Down time / Bottom-Up time). (*) fewer than 10 common instances: not statistically meaningful.",
         "tab:dp-ratio", "rrrrrr",
     )
     fig, ax = plt.subplots(figsize=(7, 4.4))
-    ax.plot(rt["n"], rt["median_ratio"], "o-", color="tab:purple", label="median of TD / BU")
+    ax.plot(rt["n"], rt["median_ratio"], "-", color="tab:purple")
+    big, small = rt[rt["common"] >= 10], rt[rt["common"] < 10]
+    ax.scatter(big["n"], big["median_ratio"], color="tab:purple", s=40, zorder=3, label="median of TD / BU (10 or more common instances)")
+    if len(small):
+        ax.scatter(small["n"], small["median_ratio"], facecolors="white", edgecolors="tab:purple", s=55, zorder=3,
+                   label="fewer than 10 common instances (not reliable)")
     ax.axhline(1.0, color="gray", ls="--", lw=1, label="equal speed")
     ax.set_xscale("log")
     ax.set_yscale("log")
@@ -300,49 +307,121 @@ if len(okd):
             slope = np.polyfit(np.log(g["nW"]), np.log(g["time_ms"]), 1)[0]
             print(f"log-log slope of time vs n*(W+1) for {LABEL[a]}: {slope:.2f}  (1.0 = proportional)")
 
-# ---------------------------------------------------- exhaustive vs DP on common instances
+# ---------------------------------------------------- per family at one size (explains the 10 % of instances where Top-Down wins)
+if n_fam is not None and len(both):
+    m = both[both["n"] == n_fam].copy()
+    if len(m):
+        m["cells"] = n_fam * (m["capacity"] + 1)
+        m["reached_pct"] = 100.0 * (m["memory_kb_td"] * 1024 / 48.0) / m["cells"]   # Top-Down memory = 48 bytes per stored state
+        m["ratio"] = m["time_ms_td"] / m["time_ms_bu"]
+        fam = m.groupby("family").agg(
+            solved=("instance_id", "count"), capacity=("capacity", "mean"),
+            t_bu=("time_ms_bu", "mean"), t_td=("time_ms_td", "mean"),
+            mem_bu=("memory_kb_bu", "mean"), mem_td=("memory_kb_td", "mean"),
+            reached_pct=("reached_pct", "mean"), bu_faster=("ratio", lambda r: 100.0 * (r > 1).mean()),
+        ).reset_index()
+        fam.to_csv(os.path.join(TAB, "dp_family.csv"), index=False)
+        print(f"\nPer family, n = {n_fam}:")
+        print(fam.to_string(index=False))
+        write_tex(
+            os.path.join(TAB, "dp_family.tex"),
+            ["Family", "Mean $W$", "Bottom-Up (ms)", "Top-Down (ms)", "Bottom-Up mem. (KB)", "Top-Down mem. (KB)", "Cells reached by TD (\\%)", "BU faster (\\%)"],
+            [[r.family.replace("_", "\\_"), fmt(r.capacity), fmt(r.t_bu), fmt(r.t_td), fmt(r.mem_bu), fmt(r.mem_td),
+              f"{r.reached_pct:.1f}", f"{r.bu_faster:.0f}"] for r in fam.itertuples()],
+            f"Dynamic programming per instance family, n = {n_fam} (means over the instances solved by both versions).",
+            "tab:dp-family", "lrrrrrrr",
+        )
+
+# ---------------------------------------------------- cost per cell (Bottom-Up) and per reached state (Top-Down)
+if len(both):
+    c = both.copy()
+    c["cells"] = c["n"] * (c["capacity"] + 1)
+    c["reached"] = c["memory_kb_td"] * 1024 / 48.0
+    c["reached_pct"] = 100.0 * c["reached"] / c["cells"]
+    c["ns_cell"] = c["time_ms_bu"] * 1e6 / c["cells"]
+    c["ns_state"] = c["time_ms_td"] * 1e6 / c["reached"].where(c["reached"] > 0)
+    cost = c.groupby("n").agg(common=("instance_id", "count"), cells=("cells", "mean"), reached=("reached", "mean"),
+                              reached_pct=("reached_pct", "mean"), ns_cell=("ns_cell", "mean"), ns_state=("ns_state", "mean")).reset_index()
+    cost.to_csv(os.path.join(TAB, "dp_cost.csv"), index=False)
+    print("\nCost model:")
+    print(cost.to_string(index=False))
+    write_tex(
+        os.path.join(TAB, "dp_cost.tex"),
+        ["$n$", "Common", "DP cells $n(W+1)$", "States stored by TD", "Cells reached (\\%)", "BU: ns per cell", "TD: ns per state"],
+        [[f"{int(r.n)}" + ("*" if r.common < 10 else ""), int(r.common), fmt(r.cells), fmt(r.reached), f"{r.reached_pct:.1f}",
+          fmt(r.ns_cell), fmt(r.ns_state)] for r in cost.itertuples()],
+        "Cost of one DP cell (Bottom-Up) and of one stored state (Top-Down). (*) fewer than 10 common instances.",
+        "tab:dp-cost", "rrrrrrr",
+    )
+
+# ---------------------------------------------------- exhaustive vs DP on the SAME instances
+# For each size, the instances compared are those solved by all five algorithms. If that set is
+# much smaller than the set tested (typical at n = 30: BFS solves only the easiest instances),
+# the comparison is made on the instances solved by Recursive DFS and both DP versions, and the
+# algorithms that did not solve all of them are shown with their own count (k/m) and hollow markers.
+ALL5 = EXH + DP
 if exh is not None:
-    five = pd.concat([dp, exh], ignore_index=True)
-    okf = five[five["status"] == "ok"]
-    rows, curves = [], {a: [] for a in EXH + DP}
+    okf = pd.concat([dp, exh], ignore_index=True)
+    okf = okf[okf["status"] == "ok"]
+    rows, curves, partial = [], {a: [] for a in ALL5}, {a: [] for a in ALL5}
     for n in sorted(set(dp["n"]) & set(exh["n"])):
-        g = okf[okf["n"] == n]
-        have = g.groupby("instance_id")["algorithm"].nunique()
-        common = have[have == len(EXH) + len(DP)].index
-        if len(common) == 0:
+        universe = set(exh[exh["n"] == n]["instance_id"]) & set(dp[dp["n"] == n]["instance_id"])
+        if not universe:
             continue
-        gc = g[g["instance_id"].isin(common)]
-        means = gc.groupby("algorithm")["time_ms"].mean()
-        row = {"n": n, "common": len(common)}
-        for a in EXH + DP:
-            row[a] = means.get(a, np.nan)
-            curves[a].append((n, row[a]))
+        g = okf[(okf["n"] == n) & (okf["instance_id"].isin(universe))]
+        ok_by = {a: set(g[g["algorithm"] == a]["instance_id"]) for a in ALL5}
+        common5 = set.intersection(*ok_by.values())
+        if len(common5) >= 0.8 * len(universe):
+            common, basis = common5, "all five"
+        else:
+            common = ok_by["dfs_recursive"] & ok_by["dp_bottom_up"] & ok_by["dp_top_down"]
+            basis = "Recursive DFS + DP"
+        if not common:
+            continue
+        row = {"n": n, "tested": len(universe), "common": len(common), "basis": basis}
+        for a in ALL5:
+            used = ok_by[a] & common
+            vals = g[(g["algorithm"] == a) & (g["instance_id"].isin(used))]["time_ms"]
+            row[a] = vals.mean() if len(vals) else np.nan
+            row[a + "_k"] = len(used)
+            (curves if len(used) == len(common) else partial)[a].append((n, row[a]))
         rows.append(row)
     ev = pd.DataFrame(rows)
     if len(ev):
         ev.to_csv(os.path.join(TAB, "exh_vs_dp.csv"), index=False)
+        print("\nExhaustive vs DP:")
         print(ev.to_string(index=False))
+
+        def cell(r, a):
+            txt = fmt(r[a])
+            return txt if r[a + "_k"] == r["common"] else f"{txt} ({int(r[a + '_k'])}/{int(r['common'])})"
+
         write_tex(
             os.path.join(TAB, "exh_vs_dp.tex"),
-            ["$n$", "Common instances"] + [LABEL[a] + " (ms)" for a in EXH + DP],
-            [[int(r["n"]), int(r["common"])] + [fmt(r[a]) for a in EXH + DP] for _, r in ev.iterrows()],
-            "Mean execution time on the instances solved by ALL five algorithms.",
-            "tab:exh-vs-dp", "rr" + "r" * (len(EXH) + len(DP)),
+            ["$n$", "Instances compared", "Basis"] + [LABEL[a] + " (ms)" for a in ALL5],
+            [[int(r["n"]), int(r["common"]), r["basis"]] + [cell(r, a) for a in ALL5] for _, r in ev.iterrows()],
+            "Mean execution time on the same instances. (k/m): the algorithm solved only k of the m compared instances, its mean is over those k.",
+            "tab:exh-vs-dp", "rrl" + "r" * len(ALL5),
         )
         fig, ax = plt.subplots(figsize=(7.2, 4.6))
-        for a in EXH + DP:
-            xs, ys = zip(*curves[a])
-            ax.plot(xs, ys, marker=MARK[a], color=COLOR[a], label=LABEL[a], ls="-" if a in DP else "--")
+        for a in ALL5:
+            if curves[a]:
+                xs, ys = zip(*curves[a])
+                ax.plot(xs, ys, marker=MARK[a], color=COLOR[a], label=LABEL[a], ls="-" if a in DP else "--")
+            if partial[a]:
+                xs, ys = zip(*partial[a])
+                ax.scatter(xs, ys, marker=MARK[a], facecolors="white", edgecolors=COLOR[a], s=70,
+                           label=f"{LABEL[a]}: solved only part of the compared instances")
         ax.set_xscale("log")
         ax.set_yscale("log")
         ax.set_xlabel("Number of items $n$")
         ax.set_ylabel("Mean execution time (ms)")
-        ax.set_title("Exhaustive search vs dynamic programming\n(instances solved by all algorithms)")
+        ax.set_title("Exhaustive search vs dynamic programming (same instances)")
         ax.grid(True, which="both", alpha=0.3)
-        ax.legend(fontsize=8)
+        ax.legend(fontsize=7)
         save(fig, "exh_vs_dp_time")
     else:
-        print("No instance is solved by all five algorithms: exh_vs_dp figure skipped.")
+        print("No instance usable for the exhaustive vs DP figure: skipped.")
 
 # ---------------------------------------------------- largest size handled per algorithm
 rows = []

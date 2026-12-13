@@ -1,0 +1,22 @@
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{lrrrrrrr}
+\hline
+Family & Mean $W$ & Bottom-Up (ms) & Top-Down (ms) & Bottom-Up mem. (KB) & Top-Down mem. (KB) & Cells reached by TD (\%) & BU faster (\%) \\
+\hline
+almost\_equal\_weights & 59\,093 & 58.1 & 6\,376 & 2\,265 & 459\,538 & 66.6 & 100 \\
+greedy\_trap & 716 & 0.0652 & 4.18 & 27.5 & 1\,181 & 14.6 & 100 \\
+inverse\_strongly\_correlated & 63\,479 & 53.7 & 8\,257 & 2\,433 & 555\,129 & 75.8 & 100 \\
+large\_capacity & 115\,131 & 129 & 13\,198 & 4\,413 & 748\,553 & 55.5 & 100 \\
+multiple\_optima & 78\,462 & 55.8 & 8.31 & 3\,008 & 1\,155 & 0.2 & 0 \\
+small\_capacity & 11\,367 & 7.49 & 1\,217 & 436 & 122\,770 & 92.3 & 100 \\
+strongly\_correlated & 57\,155 & 54.8 & 6\,558 & 2\,191 & 490\,453 & 73.3 & 100 \\
+subset\_sum & 61\,933 & 44.6 & 7\,718 & 2\,374 & 532\,694 & 73.9 & 100 \\
+uncorrelated & 61\,013 & 59.6 & 7\,788 & 2\,339 & 519\,727 & 73.2 & 100 \\
+weakly\_correlated & 66\,636 & 72.4 & 8\,893 & 2\,554 & 562\,006 & 72.7 & 100 \\
+\hline
+\end{tabular}
+\caption{Dynamic programming per instance family, n = 250 (means over the instances solved by both versions).}
+\label{tab:dp-family}
+\end{table}
